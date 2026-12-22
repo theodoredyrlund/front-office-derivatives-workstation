@@ -43,3 +43,27 @@ and four volatilities. Compare all five Greeks on calls and puts against
 central differences, including a one-minute time bump. In the mixed book,
 model, mid and exit P&L round to EUR 165.60, 200 and 99 respectively.
 All three must reconcile. Missing or stale data must block repricing.
+
+## Phase 3 acceptance checks
+
+Run `python -m examples.hedging`. The inventory is short ten XYZ calls
+(strike 105, multiplier 100, half a year initially, spot 100, vol 20%,
+rate 3%, yield 1%). Initial delta is −417.2505 shares. Buying 417 shares
+removes the EUR 10,000 cash delta breach but leaves the EUR 250 per point
+vega breach. The illustrative gamma limit is EUR 50 per 1% move.
+
+Every path has seven observations 15 minutes apart. Stock execution costs
+are 2 bps per side. All scenarios close the stock hedge at the last tick.
+
+| Spot path | No hedge | 15 min | 15 min, 50-share band | 45 min |
+|---|---:|---:|---:|---:|
+| 100 to 106 in unit steps | −2994.37 | −103.23 | −184.15 | −264.02 |
+| 100 to 94 in unit steps | 2021.26 | −95.00 | −174.98 | −253.97 |
+| 100, 102, 99, 103, 98, 101, 100 | 1.06 | −903.53 | −903.53 | −267.99 |
+
+For the last path, the 15-minute hedge trades +417, +55, −82, +110,
+−137, +82, −445 shares. Net shares are zero. Signed stock cash flows sum
+to −878 before fees. Subtract EUR 26.59 in costs and add the option mark
+change of EUR 1.06 to get EUR −903.53. A short-gamma hedge buys after
+rises and sells after falls. A return to the opening spot need not undo
+those losses. The three paths are illustrative, not a strategy ranking.

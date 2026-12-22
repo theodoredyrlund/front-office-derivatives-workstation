@@ -28,3 +28,4 @@ jobs:
           python -m examples.book
           python -m examples.market_data
           python -m examples.pricing
+          python -m examples.hedging

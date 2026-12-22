@@ -17,7 +17,7 @@ python3.12 -m venv .venv
 Other runnable modules are `examples.blotter` (seven filters),
 `examples.positions` (weighted-average cost and reversal) and
 `examples.cash` (premiums and variation margin). GitHub Actions runs tests
-and all six examples on pushes to develop and main and pull requests to main.
+and all seven examples on pushes to develop and main and pull requests to main.
 
 ## What changes at settlement?
 
@@ -131,3 +131,35 @@ controls. Manual phase 1 snapshots still accept caller-provided marks.
 Pricing uses binary64 and converts marks to Decimal for accounting. Extremely
 deep ITM/OTM premiums may lose time value at machine precision. No live data,
 volatility smile, discrete dividends, exchange calendars or order routing.
+
+## Phase 3 — Greeks and dynamic hedging
+
+Run `python -m examples.hedging` for the exposure report, three synthetic
+90-minute paths and an execution trace. Run `python -m unittest tests.test_hedging -v`
+for acceptance tests. No real orders are placed.
+
+| Step | Implementation |
+|---|---|
+| 01 | risk.position_risk multiplies unit Greeks by signed contracts and multiplier. |
+| 02 | portfolio_risk(book.open_quantities(at), markets, at) aggregates by underlying, keeping unrelated equity deltas separate. Futures use forward sensitivities. |
+| 03 | Cash delta = S × delta. The expected linear EUR effect of +1% is 0.01 × cash delta. cash_gamma_1pct = 0.5 × gamma × (0.01 S)². |
+| 04 | Limits checks absolute cash delta, gamma P&L for 1% and vega before and after the stock trade. Breaches are alerts only. |
+| 05 | The target stock inventory is the nearest integer to minus derivative delta, per symbol. |
+| 06 | Strategy.every controls the number of observations between decisions. Trade only when absolute residual delta exceeds Strategy.band in shares. |
+| 07 | One-way cost = absolute shares traded × spot × cost_bps / 10,000, including entry and final liquidation. |
+| 08 | Step.explain uses prior delta, half gamma, vega and rho per point, theta per day. Step.unexplained includes higher-order effects, interactions and dividend yield changes. |
+| 09 | backtest consumes increasing (timestamp, market mapping) observations. Mark old inventory before trading. Use strategy=None for no hedge. |
+| 10 | Compare frequencies and bands with the unhedged baseline. Reconcile P&L independently from execution cash flows. See VALIDATION.md. |
+
+Exposure.value includes signed futures quote exposure. Use differences for
+fixed-inventory P&L only, never add this level to NAV. The replay starts
+at the first model mark and excludes any earlier execution gain. It holds
+derivatives fixed through the last observation and closes the stock hedge
+by default. Set liquidate=False to retain the final hedge. Each frame
+records orders, inventory, turnover, fees, alerts and cumulative net P&L.
+
+The simulation uses synthetic observations and same-tick stock fills at spot
+with proportional costs. No latency, liquidity constraints, financing,
+stock dividends, borrow charges, expiry or changes in derivative inventory
+are modeled. The demo is intraday. Model P&L uses binary64 EUR amounts,
+rounded only for display. Results are scenarios, not a forecast.
