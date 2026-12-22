@@ -1,16 +1,88 @@
 # Front Office Derivatives Workstation
 
-Phase 1 • Upfront option premiums from the desk's perspective.
+A Python 3.12 desk simulator for EUR options and futures. It books executions,
+tracks cash and positions, and checks whether trading P&L explains changes in
+net asset value. All prices and trades in the examples are fictional.
 
-Run `python3 -m unittest discover -v` from the repository root.
-Target Python 3.12. No external dependencies.
+## Quick start
 
-Quantity is a positive contract count. BUY adds contracts and pays cash.
-SELL removes contracts and receives cash. Premium is quoted in EUR per
-unit. The multiplier converts units to contracts' underlying exposure.
+From the repository root, use Python 3.12 with the standard library only.
 
-The example assumes immediate settlement, no fees and zero starting cash.
-The fourth trade buys eight calls at EUR 4 with a multiplier of 100.
-It closes six shorts and opens two longs. Cash falls by EUR 3,200.
-The tests reconcile the four trades manually. Futures require separate
-settlement logic and are outside this first step.
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m unittest discover -v
+.venv/bin/python -m examples.book
+```
+
+Other runnable modules are `examples.blotter` (seven filters),
+`examples.positions` (weighted-average cost and reversal) and
+`examples.cash` (premiums and variation margin). GitHub Actions runs tests
+and all four examples on pushes to develop and main and pull requests to main.
+
+## What changes at settlement?
+
+The example starts with EUR 100,000, buys ten calls at 5, sells fifteen
+puts at 3 and buys four futures at 5,000. Option multipliers are 100 and
+the future pays EUR 10 per point. Day 1 closes at 6, 2 and 5,025.
+Day 2 marks are 7.50, 2.50 and 5,045 throughout the comparison.
+
+| EUR | Day 1 close | Day 2 11:30 UTC | Day 2 close |
+|---|---:|---:|---:|
+| Cash | 100,500 | 100,500 | 101,300 |
+| Net option value | 3,000 | 3,750 | 3,750 |
+| Unsettled futures P&L | 0 | 800 | 0 |
+| NAV | 103,500 | 105,050 | 105,050 |
+| Daily P&L | 3,500 | 1,550 | 1,550 |
+| Cumulative P&L | 3,500 | 5,050 | 5,050 |
+
+Settlement moves EUR 800 to cash. Adding that gain again would overstate NAV.
+
+## Data flow and conventions
+
+1. Define an Option or Future with a symbol, expiry and positive integer
+   multiplier. Options also have a call/put type and positive strike.
+   Use Decimal prices and positive integer quantities. BUY adds contracts,
+   SELL subtracts them. The desk pays a bought option's premium immediately.
+2. Submit an immutable Execution to TradeRegistry.book. One source supplies
+   globally unique, case-sensitive IDs. Identical retries return False.
+   Conflicting details raise TradeIdConflict without overwriting the first fill.
+3. TradeBlotter.query combines exact filters for UTC day, ID, book, trader,
+   contract, side and counterparty. Execution time then ID define replay order.
+   PositionBook groups options by book and contract. Increases use weighted
+   cost, reductions release proportional basis, and reversals open the remainder
+   at the fill price. Flat rows keep realized P&L and have no average price.
+4. Create TradingBook(registry, book, opening) with cash only. Supply daily
+   futures prices via book.ledger.settle(day, future, price). Initial notional
+   does not move cash. Variation margin covers carried quantity since the
+   previous settlement plus each new signed fill since its execution price.
+   Repeated marks are ignored and conflicts rejected. Missing settlements
+   defer cash movements until the next supplied close.
+5. Call book.snapshot(as_of, marks, previous_close_nav=...) with an aware
+   timestamp, a contract-to-Decimal mapping and the prior closing NAV.
+   Use starting cash on day one. Executions through the cutoff are included.
+   Date-only settlements take effect at the final microsecond of the UTC day.
+
+## Financial controls
+
+NAV equals cash plus net option value plus unsettled futures P&L. Subtract
+opening cash for cumulative P&L or previous close NAV for daily P&L.
+The reconciliation error subtracts realized and unrealized option P&L and
+futures P&L rebuilt directly from signed executions from cumulative P&L.
+For each future, gross trading P&L equals the multiplier times
+(net quantity times current price minus the sum of signed fill costs).
+
+A missing or invalid open-contract mark raises ValuationError with the book
+and contract. Stop publishing the snapshot, check the price source and
+retry. No external alert is sent. A zero option premium is valid.
+For a discrepancy, compare the same book and cutoff, then check fill IDs,
+sides, multipliers, marks, cash movements and settlement references.
+A balanced result cannot detect every shared input error. See
+[acceptance scenarios](VALIDATION.md).
+
+## Scope
+
+Single-process, in-memory replay. Restarting clears trades and settlements.
+Late fills restate history. Users provide consistent symbols, current marks
+and prior NAV. No feed, freshness check, exchange calendar, fees, interest,
+external capital flows, initial margin or automatic exercise/expiry processing.
+Open positions beyond expiry block valuation. This is a training simulator.

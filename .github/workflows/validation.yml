@@ -1,0 +1,28 @@
+name: Phase 1 validation
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run unit and integration tests
+        run: python -m unittest discover -v
+      - name: Run all desk examples
+        run: |
+          python -m examples.blotter
+          python -m examples.positions
+          python -m examples.cash
+          python -m examples.book
