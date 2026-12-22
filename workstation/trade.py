@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 
+from .instrument import Option
+
 
 class Side(Enum):
     BUY = 1
@@ -12,18 +14,18 @@ class Side(Enum):
 
 @dataclass(frozen=True)
 class OptionTrade:
-    instrument: str
+    instrument: Option
     side: Side
     quantity: int
     premium: Decimal
-    multiplier: int
 
     def __post_init__(self):
+        if not isinstance(self.instrument, Option):
+            raise TypeError("OptionTrade requires an Option")
         if not isinstance(self.side, Side):
             raise TypeError("Use Side.BUY or Side.SELL")
-        for value in (self.quantity, self.multiplier):
-            if type(value) is not int or value <= 0:
-                raise ValueError("Quantity and multiplier must be positive integers")
+        if type(self.quantity) is not int or self.quantity <= 0:
+            raise ValueError("Quantity must be a positive integer")
         if not isinstance(self.premium, Decimal):
             raise TypeError("Use Decimal for the premium")
         if not self.premium.is_finite() or self.premium < 0:
@@ -35,4 +37,4 @@ class OptionTrade:
 
     @property
     def cash_flow(self) -> Decimal:
-        return -self.signed_quantity * self.premium * self.multiplier
+        return -self.signed_quantity * self.premium * self.instrument.multiplier
