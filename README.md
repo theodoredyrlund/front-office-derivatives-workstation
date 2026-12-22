@@ -17,7 +17,7 @@ python3.12 -m venv .venv
 Other runnable modules are `examples.blotter` (seven filters),
 `examples.positions` (weighted-average cost and reversal) and
 `examples.cash` (premiums and variation margin). GitHub Actions runs tests
-and all five examples on pushes to develop and main and pull requests to main.
+and all six examples on pushes to develop and main and pull requests to main.
 
 ## What changes at settlement?
 
@@ -101,3 +101,33 @@ rate is r − q = 2%. This is a rate, not a forward price or forecast.
 Create a new observation for a new timestamp. These inputs are independent
 of the option and futures marks used by TradingBook. No live feed, freshness
 check, volatility surface or pricing engine is involved in this step.
+
+## Phase 2 — Market data and pricing
+
+Run `python -m examples.pricing` for a six-month European call and a hedged
+book. Run `python -m unittest tests.test_pricing -v` for numerical checks.
+
+| Step | Implementation and conventions |
+|---|---|
+| 01 | MarketData provides a manual, timestamped EUR equity observation. |
+| 02 | quality.validate flags observations older than 1 minute and blocks ages above 5 minutes or future timestamps. Zero volatility and volatility at or above 200% warn. Policy thresholds are illustrative and configurable. Invalid input types, nonpositive spot and negative volatility fail at construction. |
+| 03 | year_fraction uses ACT/365 Fixed, including intraday seconds. Expiry is the final UTC microsecond of the expiry date. |
+| 04 | forward uses S exp((r − q)T). Futures use this proxy under deterministic rates. |
+| 05 | European.price returns a Black–Scholes–Merton premium per unit. Expiry gives intrinsic value. Zero volatility gives discounted deterministic payoff. |
+| 06 | greeks returns unit delta, gamma, vega per volatility point, theta per calendar day and rho per rate point. Multiply by signed contracts and multiplier for position sensitivities. Zero time or volatility disables Greeks. |
+| 07 | implied_vol inverts a unit premium by bisection. The discounted intrinsic bound maps to zero. At or above the discounted upper bound, or at expiry, there is no identifiable finite IV. |
+| 08 | Quote requires finite ordered bid and ask. Mid is their mean. Exit uses bid for longs and ask for shorts, without fees, depth or slippage. |
+| 09 | portfolio.reprice takes symbol-keyed MarketData in model mode or contract-keyed Quote in mid/exit modes. It checks freshness, returns warnings, marks and the existing BookSnapshot. |
+| 10 | Tests cover analytic benchmarks, parity, bounds, IV round trips, finite differences and mixed-book reconciliation. |
+
+For a call with S=100, K=105, T=0.5, r=3%, q=1%, sigma=20%, the model
+premium is 3.965696. A 3.90/4.10 quote implies 20.1247% volatility at mid.
+The example buys ten calls at 3.80 (multiplier 100) and sells two futures
+at 101 (multiplier 10). At 100.95/101.05 on the future, crossing both
+spreads reduces marked P&L by EUR 101 relative to mid.
+
+The low-level model is a mathematical calculator. Use reprice for freshness
+controls. Manual phase 1 snapshots still accept caller-provided marks.
+Pricing uses binary64 and converts marks to Decimal for accounting. Extremely
+deep ITM/OTM premiums may lose time value at machine precision. No live data,
+volatility smile, discrete dividends, exchange calendars or order routing.

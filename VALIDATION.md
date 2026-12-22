@@ -33,3 +33,13 @@ futures P&L is 360 and no market marks are needed for flat positions.
 
 Decimal arithmetic can leave fractional-cent residuals. Compare at the
 reporting precision when investigating rounding. The API returns raw values.
+
+## Phase 2 acceptance checks
+
+Run `python -m unittest tests.test_pricing -v`. The one-year ATM benchmark
+(S = K = 100, r = 5%, q = 0, volatility = 20%) gives a 10.4505835722 call
+and a 5.5735260223 put. Check discounted put-call parity at four strikes
+and four volatilities. Compare all five Greeks on calls and puts against
+central differences, including a one-minute time bump. In the mixed book,
+model, mid and exit P&L round to EUR 165.60, 200 and 99 respectively.
+All three must reconcile. Missing or stale data must block repricing.

@@ -59,6 +59,17 @@ class TradingBook:
         self._book = book
         self._opening = opening
 
+    def open_quantities(self, as_of: datetime):
+        """Signed option and futures contracts requiring a market mark."""
+        if not isinstance(as_of, datetime) or as_of.utcoffset() is None:
+            raise ValueError("A timezone-aware valuation timestamp is required")
+        quantities = {}
+        for e in self._registry.executions():
+            if e.book == self._book and e.executed_at <= as_of:
+                contract = e.trade.instrument
+                quantities[contract] = quantities.get(contract, 0) + e.trade.signed_quantity
+        return {key: qty for key, qty in quantities.items() if qty}
+
     def snapshot(self, as_of: datetime, marks: Mapping[Instrument, Decimal],
                  *, previous_close_nav: Decimal) -> BookSnapshot:
         if not isinstance(as_of, datetime) or as_of.utcoffset() is None:
