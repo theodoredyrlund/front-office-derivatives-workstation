@@ -1,11 +1,11 @@
-"""Read-only, chronological view of booked option executions."""
+"""Read-only, chronological view of booked executions."""
 
 from datetime import date
 from typing import Optional, Tuple
 
 from .booking import Execution, TradeRegistry
-from .instrument import Option
-from .trade import Side
+from .instrument import Instrument
+from .trade import OptionTrade, Side
 
 
 class TradeBlotter:
@@ -15,7 +15,7 @@ class TradeBlotter:
     def query(
         self, *, day: Optional[date] = None, trade_id: Optional[str] = None,
         book: Optional[str] = None, trader: Optional[str] = None,
-        instrument: Optional[Option] = None, side: Optional[Side] = None,
+        instrument: Optional[Instrument] = None, side: Optional[Side] = None,
         counterparty: Optional[str] = None,
     ) -> Tuple[Execution, ...]:
         """Match every supplied criterion. Day is the UTC calendar date."""
@@ -34,15 +34,20 @@ class TradeBlotter:
     def render(self, **filters) -> str:
         """Format matching executions as an aligned text table."""
         rows = [("Time (UTC)", "ID", "Book", "Trader", "Counterparty", "Instrument",
-                 "Side", "Qty", "Premium", "Cash EUR")]
+                 "Side", "Qty", "Price", "Cash EUR")]
         for e in self.query(**filters):
             trade = e.trade
-            opt = trade.instrument
-            label = (f"{opt.underlying} {opt.expiry} {opt.option_type.name} "
-                     f"{opt.strike:f} x{opt.multiplier}")
+            contract = trade.instrument
+            if isinstance(trade, OptionTrade):
+                terms = f"{contract.option_type.name} {contract.strike:f}"
+                price = trade.premium
+            else:
+                terms = "FUT"
+                price = trade.price
+            label = f"{contract.underlying} {contract.expiry} {terms} x{contract.multiplier}"
             rows.append((e.executed_at.strftime("%Y-%m-%d %H:%M:%S"), e.trade_id,
                          e.book, e.trader, e.counterparty, label, trade.side.name,
-                         str(trade.quantity), f"{trade.premium:f}", f"{trade.cash_flow:+f}"))
+                         str(trade.quantity), f"{price:f}", f"{trade.cash_flow:+f}"))
         widths = [max(map(len, column)) for column in zip(*rows)]
         return "\n".join(
             " | ".join(cell.rjust(width) if i >= 7 else cell.ljust(width)

@@ -62,6 +62,8 @@ class PositionBook:
         positions: Dict[Tuple[str, Option], Position] = {}
         for execution in self._blotter.query():
             trade = execution.trade
+            if not isinstance(trade, OptionTrade):
+                continue
             key = (execution.book, trade.instrument)
             previous = positions.get(key, Position(trade.instrument))
             positions[key] = previous.apply(trade)

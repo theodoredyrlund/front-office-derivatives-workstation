@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Dict
+from typing import Dict, Union
 
-from .trade import OptionTrade
+from .trade import FutureTrade, OptionTrade
 
 
 @dataclass(frozen=True)
@@ -14,15 +14,15 @@ class Execution:
     trader: str
     book: str
     counterparty: str
-    trade: OptionTrade
+    trade: Union[OptionTrade, FutureTrade]
 
     def __post_init__(self):
         for name in ("trade_id", "trader", "book", "counterparty"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip() or value != value.strip():
                 raise ValueError(f"{name} must be non-empty without surrounding spaces")
-        if not isinstance(self.trade, OptionTrade):
-            raise TypeError("Expected an OptionTrade")
+        if not isinstance(self.trade, (OptionTrade, FutureTrade)):
+            raise TypeError("Expected OptionTrade or FutureTrade")
         if not isinstance(self.executed_at, datetime) or self.executed_at.utcoffset() is None:
             raise ValueError("Execution time must include a time zone")
         object.__setattr__(self, "executed_at", self.executed_at.astimezone(timezone.utc))

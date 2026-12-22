@@ -69,3 +69,24 @@ cost and realize P&L on the closed quantity only. A reversal opens its
 remainder at the execution price. Flat rows keep realized P&L and have
 no average price. All figures are cumulative since the registry started
 empty, in EUR before fees. No market feed or persistent storage is used.
+
+## Step 08: EUR cash ledger
+
+Run `python3 -m examples.cash` to reconcile the opening EUR 100,000
+with EUR 100,500 closing cash, EUR 3,000 net option value and EUR 103,500 NAV.
+
+Booking and the blotter now support FutureTrade alongside OptionTrade.
+PositionBook remains option-only. CashLedger(registry, book, opening)
+rebuilds a single book's cash history from inception. Supply a Decimal
+opening balance and call settle(day, future, price) for each UTC closing
+price. Identical marks are ignored and conflicting ones rejected.
+entries() returns dated movements and running balances. Late executions
+restate this in-memory history.
+
+Options pay premiums immediately. Futures exchange no upfront notional.
+At each supplied close, carried quantity earns the move from the previous
+settlement and new signed trades earn the move from execution. The next
+reference resets to that close. If a close is missing, its movement is
+deferred to the next supplied mark. After settlement, add only the marked
+option value to cash for this example. No fees, initial margin, interest,
+exchange calendars or automatic expiry processing are modeled.
