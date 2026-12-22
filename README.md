@@ -44,3 +44,15 @@ amendment workflow or concurrent ingestion yet.
 
 Run the three-trade replay example with
 `python3 -m unittest tests.test_booking -v`.
+
+## Step 06: Trade blotter
+
+Run `python3 -m examples.blotter` to see the four sample trades and the
+filtered call purchases. Times and calendar days use UTC.
+
+`TradeBlotter(registry).query(...)` returns a tuple of booked executions,
+ordered by time then ID. Each query reads the current registry. Use
+`render(...)` with the same filters for a text table. Combine exact matches
+on day (date), trade_id, book, trader, instrument (Option), side (Side)
+and counterparty. All supplied filters must match. A closed position
+still shows both executions. The view has no separate persistent storage.

@@ -53,3 +53,7 @@ class TradeRegistry:
 
     def __len__(self) -> int:
         return len(self._entries)
+
+    def executions(self):
+        """Return a read-only snapshot of accepted executions."""
+        return tuple(self._entries.values())
