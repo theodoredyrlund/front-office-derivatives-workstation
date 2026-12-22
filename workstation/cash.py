@@ -1,7 +1,7 @@
 """Rebuild one book's EUR cash ledger from executions and UTC closing marks."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from typing import Optional, Tuple
 
@@ -47,11 +47,21 @@ class CashLedger:
         return True
 
     def entries(self) -> Tuple[CashEntry, ...]:
+        return self.replay()[0]
+
+    def replay(self, as_of: Optional[datetime] = None):
+        """Return entries and unsettled futures basis. Closes occur at UTC day end."""
+        if as_of is not None and as_of.utcoffset() is None:
+            raise ValueError("A timezone-aware cutoff is required")
         events = {}
         for e in self._blotter.query(book=self._book):
+            if as_of is not None and e.executed_at > as_of:
+                continue
             events.setdefault(e.executed_at.date(), []).append(e)
         closes = {}
         for (day, future), price in self._marks.items():
+            if as_of is not None and datetime.combine(day, time.max, timezone.utc) > as_of:
+                continue
             closes.setdefault(day, {})[future] = price
 
         balance = self._opening
@@ -80,7 +90,7 @@ class CashLedger:
                     holdings[future] = (qty, qty * price)
                 else:
                     del holdings[future]
-        return tuple(rows)
+        return tuple(rows), holdings
 
     @property
     def balance(self) -> Decimal:

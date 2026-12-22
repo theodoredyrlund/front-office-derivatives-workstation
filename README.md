@@ -90,3 +90,22 @@ reference resets to that close. If a close is missing, its movement is
 deferred to the next supplied mark. After settlement, add only the marked
 option value to cash for this example. No fees, initial margin, interest,
 exchange calendars or automatic expiry processing are modeled.
+
+## Step 09: Trading book
+
+Run `python3 -m examples.book` to compare day 1 close, day 2 at 11:30 UTC
+and day 2 close. The EUR 800 settlement increases cash and reduces
+unsettled futures P&L equally. NAV remains EUR 105,050.
+
+TradingBook starts with cash only. Supply settlements via book.ledger.settle.
+For snapshot(as_of, marks, previous_close_nav=...), use a timezone-aware
+instant, Decimal prices keyed by open contract, and the previous closing
+NAV (opening cash on day one). No external cash flows are assumed.
+Executions are included through the cutoff. Date-only settlements take
+effect at the last microsecond of the UTC day. Market prices are supplied
+by the caller for that instant, with no automatic freshness checks.
+
+NAV = cash + net option value + unsettled futures P&L.
+Daily P&L uses the previous close. Cumulative P&L uses opening cash.
+Reconciliation compares cumulative P&L with realized and unrealized option
+P&L plus settled and unsettled futures P&L.

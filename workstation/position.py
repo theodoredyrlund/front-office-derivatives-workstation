@@ -1,6 +1,7 @@
 """Weighted-average option positions reconstructed from accepted executions."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Dict, Optional, Tuple
 
@@ -57,10 +58,12 @@ class PositionBook:
     def __init__(self, registry: TradeRegistry):
         self._blotter = TradeBlotter(registry)
 
-    def snapshot(self) -> Dict[Tuple[str, Option], Position]:
+    def snapshot(self, as_of: Optional[datetime] = None, book: Optional[str] = None) -> Dict[Tuple[str, Option], Position]:
         """Replay in UTC time and ID order, retaining realized P&L on flat rows."""
         positions: Dict[Tuple[str, Option], Position] = {}
-        for execution in self._blotter.query():
+        for execution in self._blotter.query(book=book):
+            if as_of is not None and execution.executed_at > as_of:
+                continue
             trade = execution.trade
             if not isinstance(trade, OptionTrade):
                 continue
