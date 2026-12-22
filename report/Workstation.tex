@@ -1,0 +1,220 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec,amsmath,booktabs,fancyhdr,hyperref}
+\usepackage[margin=25mm,headheight=15pt]{geometry}
+\hypersetup{hidelinks,pdfauthor={Theo Dyrlund},pdftitle={Quoting and hedging equity options}}
+\setlength{\parindent}{1.1em}
+\setlength{\parskip}{3pt}
+\renewcommand{\arraystretch}{1.17}
+\renewcommand{\baselinestretch}{1.055}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\itshape Quoting and hedging equity options}
+\fancyhead[R]{\small Theo Dyrlund}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\code}[1]{{\small\ttfamily\detokenize{#1}}}
+\begin{document}
+\thispagestyle{empty}
+\begin{center}
+{\scshape Quantitative Finance \quad --- \quad Project Report}\par
+\vspace{10mm}
+{\LARGE\bfseries Quoting and hedging equity options\par}
+\vspace{3mm}
+{\large Inventory risk and profit attribution on a simulated trading desk}\par
+\vspace{6mm}
+{\itshape Theo Dyrlund}\par
+December 2026
+\end{center}
+\begin{abstract}
+A dealer records EUR 150.31 in execution edge relative to model prices, yet closes the day down EUR 531.33. Where does the loss come from? I use a synthetic trading session to trace each quote through execution, futures hedging and revaluation. On the first trade, the hedge removes 98.43\% of absolute cash delta. Across the day, the largest adverse contribution is a EUR 601.57 loss from volatility exposure. The distinction matters when deciding which client requests a desk can afford to accept.
+\end{abstract}
+\section{The trading decision}
+At each request for quote (RFQ), the dealer must choose a price and determine whether the resulting position can be hedged within limits. I implemented the decision in Python in two stages. The engine first adds the proposed trade to a copy of the book and searches for a feasible hedge. Only an accepted request enters the execution ledger. A rejected request can still leave existing positions in need of a hedge.
+
+\begin{center}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+UTC & Client request & Spot & Base vol. & Dealer action\\\midrule
+09:30 & Buy 6 calls, $K=105$ & 101 & 21.0\% & Sell calls, buy 27 futures\\
+10:45 & Sell 4 puts, $K=100$ & 99 & 23.0\% & Buy puts, buy 16 futures\\
+12:00 & Buy 5 calls, $K=105$ & 102 & 22.0\% & Sell calls, buy 25 futures\\
+13:30 & Buy 80 puts, $K=95$ & 103 & 20.5\% & Reject, buy 1 future\\
+15:00 & Sell 7 calls, $K=100$ & 100 & 24.0\% & Buy calls, sell 42 futures\\
+16:15 & Buy 3 puts, $K=100$ & 98 & 25.0\% & Sell puts, sell 14 futures\\
+\bottomrule
+\end{tabular}\par
+\small\textsc{Table 1.} Client orders and dealer hedges when all feasible requests are accepted.
+\end{center}
+
+\paragraph{Experimental design.} The book opens flat at 09:00 UTC with EUR 100,000. Eight observations on 22 December 2026 cover a single fictional underlying, XYZ. All traded contracts expire on 22 June 2027. Options represent 100 units and futures pay EUR 10 per point. Positions still open at 17:30 are marked to model. The same observations are used for each decision path, so comparisons hold market moves fixed.
+\clearpage
+\section{From model value to an executable quote}
+At 09:30 the client wants six calls struck at 105. Selling them gives the dealer negative delta, gamma and vega. The quoted premium must be distinguished from the amount the desk earns at execution.
+
+\paragraph{Valuation.} I use Black--Scholes--Merton with continuous rates $r=3\%$ and dividend yield $q=1\%$. For spot $S$, strike $K$, year fraction $T$ and volatility $\sigma$, the European call price per unit is
+\[
+ C=Se^{-qT}\Phi(d_1)-Ke^{-rT}\Phi(d_2),\qquad
+ d_1=\frac{\log(S/K)+(r-q+\sigma^2/2)T}{\sigma\sqrt T},\quad
+ d_2=d_1-\sigma\sqrt T .
+\]
+Here $\Phi$ denotes the standard normal distribution function. The synthetic surface has five strikes and three maturities. At the June 105 node, the strike adjustment subtracts half a volatility point from the 21\% base. At $S=101$ and $\sigma=20.5\%$, the model gives $C=4.539129$ and $\Delta=e^{-qT}\Phi(d_1)=0.447479$.
+
+\paragraph{Inventory adjustment.} Let $I$ be the signed number of contracts already held in this option and $n$ the requested size. The quote centre $m$ and half-spread $w$ in EUR per unit are
+\[
+ m=C-0.003\max(-10,\min(10,I)),\qquad w=0.04+0.002n .
+\]
+A long position lowers both prices, making a sale more attractive to the client. A short position raises them. The coefficients are simulation assumptions. The desk rounds the bid down and the ask up to the nearest cent, subject to option price bounds.
+
+\begin{center}
+\begin{tabular}{@{}llr@{}}
+\toprule
+First request & Calculation & Result\\\midrule
+Bid and ask & $I=0,\quad w=0.052$ & $4.48\,/\,4.60$\\
+Cash received & $6\times100\times4.60$ & EUR 2,760.00\\
+Liability at model value & $-600\times C$ & EUR $-2,723.48$\\
+Execution edge & $600(4.60-C)$ & EUR 36.52\\
+Futures execution cost & $27\times10\times0.02$ & EUR 5.40\\\midrule
+Initial change in NAV & $600(4.60-C)-5.40$ & EUR 31.12\\
+\bottomrule
+\end{tabular}\par
+\small\textsc{Table 2.} Cash flows and marked values immediately after the first hedge.
+\end{center}
+
+\paragraph{Why the distinction matters.} The sale increases cash by EUR 2,760, but creates an obligation to the option holder. Only the difference between the sale price and the current mark contributes to immediate profit. The hedge consumes part of that difference. Subsequent changes in the obligation can easily exceed the remaining EUR 31.12.
+\clearpage
+\section{Choosing the hedge under risk limits}
+The six short calls have a combined delta of $-600(0.447479)\simeq-268.49$ units. A future priced at $F=Se^{(r-q)T}$ supplies $10F/S$ units of delta. The continuous hedge is therefore 26.58 contracts. The desk must trade whole contracts.
+
+\paragraph{Objective.} For a proposed order of $h$ futures, let $D_h=S\Delta_{\rm book}+10hF$ be post-hedge cash delta and $C_h=0.20|h|$ the cost in EUR. I enumerate every integer order from $-60$ to $60$ and minimise
+\[
+ J(h)=(0.01D_h)^2+\lambda C_h,\qquad \lambda=5\ \mathrm{EUR}.
+\]
+The first term squares the directional P\&L for a 1\% spot move. The weight converts costs to the same squared currency units. It is a modelling choice. The desk caps the position at 80 futures, absolute cash delta at EUR 1,500 and worst loss including costs at EUR 2,000. The four shocks pair spot moves of $\pm5\%$ with a five-point volatility rise and $\pm3\%$ with a three-point fall. Each option is repriced under each shock.
+
+\begin{center}\setlength{\unitlength}{1mm}\footnotesize\setlength{\fboxsep}{0pt}\begin{picture}(152,42)
+\qbezier(16.00,7.00)(16.00,23.00)(16.00,39.00)
+\qbezier(16.00,7.00)(80.00,7.00)(144.00,7.00)
+\put(14.00,7.00){\makebox(0,0)[r]{0}}
+\qbezier(15.00,7.00)(15.50,7.00)(16.00,7.00)
+\put(14.00,15.00){\makebox(0,0)[r]{200}}
+\qbezier(15.00,15.00)(15.50,15.00)(16.00,15.00)
+\put(14.00,23.00){\makebox(0,0)[r]{400}}
+\qbezier(15.00,23.00)(15.50,23.00)(16.00,23.00)
+\put(14.00,31.00){\makebox(0,0)[r]{600}}
+\qbezier(15.00,31.00)(15.50,31.00)(16.00,31.00)
+\put(14.00,39.00){\makebox(0,0)[r]{800}}
+\qbezier(15.00,39.00)(15.50,39.00)(16.00,39.00)
+\put(16.00,3.00){\makebox(0,0)[c]{24}}
+\put(41.60,3.00){\makebox(0,0)[c]{25}}
+\put(67.20,3.00){\makebox(0,0)[c]{26}}
+\put(92.80,3.00){\makebox(0,0)[c]{27}}
+\put(118.40,3.00){\makebox(0,0)[c]{28}}
+\put(144.00,3.00){\makebox(0,0)[c]{29}}
+\linethickness{0.7pt}
+\put(16.00,35.70){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(16.00,35.70)(28.80,27.06)(41.60,18.41)
+\put(41.60,18.41){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(41.60,18.41)(54.40,13.93)(67.20,9.45)
+\put(67.20,9.45){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(67.20,9.45)(80.00,9.13)(92.80,8.81)
+\put(92.80,8.81){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(92.80,8.81)(105.60,12.65)(118.40,16.50)
+\put(118.40,16.50){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(118.40,16.50)(131.20,24.50)(144.00,32.51)
+\put(144.00,32.51){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}\end{picture}\par\small \textsc{Figure 1.} Hedge score in EUR² by number of futures bought at 09:30. Only 26, 27 and 28 pass all limits. The minimum at 27 also agrees with simple rounding here.\end{center}
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Exposure in EUR & Unhedged & With 27 futures & Reduction in magnitude\\\midrule
+Cash delta & $-27,117.26$ & $+426.97$ & 98.43\%\\
+Worst shock P\&L before costs & $-2,433.98$ & $-1,056.77$ & 56.58\%\\
+Vega per volatility point & $-168.79$ & $-168.79$ & 0.00\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Why the 13:30 request fails.} Selling 80 puts would push the book's gamma contribution for a 1\% move to EUR $-96.34$ and vega to EUR $-2,052.03$ per point. The absolute limits are EUR 40 and EUR 450. No futures order can change either exposure. The engine rejects the sale and buys one future against the existing book.
+\clearpage
+\section{Explaining the closing loss}
+I revalue positions held at the start of each interval and use their opening Greeks to attribute the change. With vega per volatility point, theta per day and rho per rate point, the option contribution is
+\[
+ \Delta V=\Delta\,\Delta S+\tfrac12\Gamma(\Delta S)^2+
+ \nu\,\Delta\sigma_{\rm pts}+\Theta\,\Delta t_{\rm days}+
+ \rho\,\Delta r_{\rm pts}+\varepsilon .
+\]
+The residual $\varepsilon$ captures the difference from full repricing, including cross terms. New trades enter separately at their execution edge. Futures variation margin moves accrued profit into cash without changing net asset value (NAV).
+
+\begin{center}\setlength{\unitlength}{1mm}\footnotesize\setlength{\fboxsep}{0pt}\begin{picture}(152,42)
+\qbezier(16.00,7.00)(16.00,23.00)(16.00,39.00)
+\qbezier(16.00,32.60)(80.00,32.60)(144.00,32.60)
+\put(14.00,7.00){\makebox(0,0)[r]{-800}}
+\qbezier(15.00,7.00)(15.50,7.00)(16.00,7.00)
+\put(14.00,13.40){\makebox(0,0)[r]{-600}}
+\qbezier(15.00,13.40)(15.50,13.40)(16.00,13.40)
+\put(14.00,19.80){\makebox(0,0)[r]{-400}}
+\qbezier(15.00,19.80)(15.50,19.80)(16.00,19.80)
+\put(14.00,26.20){\makebox(0,0)[r]{-200}}
+\qbezier(15.00,26.20)(15.50,26.20)(16.00,26.20)
+\put(14.00,32.60){\makebox(0,0)[r]{0}}
+\qbezier(15.00,32.60)(15.50,32.60)(16.00,32.60)
+\put(14.00,39.00){\makebox(0,0)[r]{200}}
+\qbezier(15.00,39.00)(15.50,39.00)(16.00,39.00)
+\put(16.00,3.00){\makebox(0,0)[c]{09:00}}
+\put(34.29,3.00){\makebox(0,0)[c]{09:30}}
+\put(52.57,3.00){\makebox(0,0)[c]{10:45}}
+\put(70.86,3.00){\makebox(0,0)[c]{12:00}}
+\put(89.14,3.00){\makebox(0,0)[c]{13:30}}
+\put(107.43,3.00){\makebox(0,0)[c]{15:00}}
+\put(125.71,3.00){\makebox(0,0)[c]{16:15}}
+\put(144.00,3.00){\makebox(0,0)[c]{17:30}}
+\linethickness{0.7pt}
+\put(16.00,32.60){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(16.00,32.60)(25.14,33.10)(34.29,33.60)
+\put(34.29,33.60){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(34.29,33.60)(43.43,28.09)(52.57,22.59)
+\put(52.57,22.59){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(52.57,22.59)(61.71,23.89)(70.86,25.19)
+\put(70.86,25.19){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(70.86,25.19)(80.00,30.13)(89.14,35.07)
+\put(89.14,35.07){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(89.14,35.07)(98.29,23.28)(107.43,11.49)
+\put(107.43,11.49){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(107.43,11.49)(116.57,11.70)(125.71,11.90)
+\put(125.71,11.90){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\qbezier(125.71,11.90)(134.86,13.75)(144.00,15.60)
+\put(144.00,15.60){\makebox(0,0)[c]{\rule{1.3mm}{1.3mm}}}
+\linethickness{0.3pt}
+\put(16.00,32.60){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}
+\qbezier(16.00,32.60)(25.14,32.60)(34.29,32.60)
+\put(34.29,32.60){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}
+\qbezier(34.29,32.60)(43.43,32.91)(52.57,33.22)
+\put(52.57,33.22){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}
+\qbezier(52.57,33.22)(61.71,32.32)(70.86,31.41)
+\put(70.86,31.41){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}
+\qbezier(70.86,31.41)(80.00,32.20)(89.14,33.00)
+\put(89.14,33.00){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}
+\qbezier(89.14,33.00)(98.29,31.84)(107.43,30.67)
+\put(107.43,30.67){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}
+\qbezier(107.43,30.67)(116.57,33.88)(125.71,37.08)
+\put(125.71,37.08){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}
+\qbezier(125.71,37.08)(134.86,35.05)(144.00,33.01)
+\put(144.00,33.01){\makebox(0,0)[c]{\hspace{0pt}\fbox{\rule{0pt}{0.8mm}\hspace{0.8mm}}}}\end{picture}\par\small \textsc{Figure 2.} Cumulative P\&L in EUR by observation (UTC). Filled squares show the reference policy. Open squares show the effect of declining only the first feasible request.\end{center}
+
+\begin{center}
+\begin{tabular}{@{}lr@{\qquad}lr@{}}
+\toprule
+Contribution & EUR & Contribution & EUR\\\midrule
+Option delta & $+1,056.67$ & Futures before costs & $-1,061.34$\\
+Gamma & $-157.72$ & Execution edge & $+150.31$\\
+Vega & $-601.57$ & Hedge costs & $-25.00$\\
+Theta and rho & $+3.07$ & Repricing residual & $+104.25$\\\midrule
+Closing NAV & $99,468.67$ & \textbf{Net P\&L} & $-531.33$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The delta and futures terms sum to EUR $-4.67$. Volatility and convexity account for most of the loss. Declining the first request changes subsequent inventory, quotes and hedges, producing EUR $+12.94$. The difference cannot be attributed to the first execution alone.
+
+\paragraph{Validation and scope.} The 64 binary decision paths yield 31 distinct execution histories. On every path the maximum discrepancy between attributed P\&L including the residual and the NAV change is below EUR $10^{-9}$. This checks accounting consistency. A single synthetic day with fixed transaction costs and no competing quotes cannot establish profitability or realistic fill rates.
+
+\smallskip\noindent\small\textit{Reproduction.} From the repository root with Python 3.12, run \code{python -m examples.desk} to rebuild the replay and \code{python -m examples.audit} to check the paths. The input is \code{data/session.csv}. Run \code{python -m unittest discover} for the test suite.
+\end{document}

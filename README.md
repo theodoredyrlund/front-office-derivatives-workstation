@@ -4,6 +4,13 @@ A Python 3.12 desk simulator for EUR options and futures. It books executions,
 tracks cash and positions, and checks whether trading P&L explains changes in
 net asset value. All prices and trades in the examples are fictional.
 
+## Project report
+
+[Quoting and hedging equity options](report/Workstation.pdf) · [LaTeX source](report/Workstation.tex)
+
+This four-page case study follows a client quote through hedging and P&L attribution.
+It explains why the desk rejects an order and how volatility risk drives the closing loss.
+
 ## Replay a complete desk session
 
 Open [the standalone trading interface](output/desk.html) locally in a browser.
