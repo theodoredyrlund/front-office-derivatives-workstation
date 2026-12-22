@@ -1,0 +1,52 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EQD · Rejeu de séance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1521;color:#ebf1f8;font:15px system-ui;font-variant-numeric:tabular-nums}main{max-width:1220px;margin:auto;padding:28px}header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:27px;margin:6px 0 16px;letter-spacing:-.7px}h2{font-size:16px;margin:0 0 14px}small,.dim{color:#a7bacd}small{font-size:12px;letter-spacing:1px}button{background:#20364b;color:white;border:1px solid #33506a;border-radius:7px;padding:10px 15px;cursor:pointer;font:600 14px system-ui}button:hover{border-color:#67e1cb}button:disabled{opacity:.42;cursor:default}.primary{background:#62dfc4;color:#092621}section{background:#132335;border:1px solid #263d52;border-radius:12px;padding:20px;min-width:0}nav{margin:18px 0}nav button{flex:1;padding:9px 5px}nav .current{border-color:#62dfc4;color:#62dfc4}.grid,.stats{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin:14px 0}.stats{grid-template-columns:repeat(4,1fr)}strong{display:block;font-size:25px;margin-top:8px;letter-spacing:-.5px}.green{color:#63dfc5}.red{color:#ffa792}.line{padding:7px 0;border-bottom:1px solid #263d52}p{line-height:1.55;margin:9px 0}svg{width:100%;height:auto}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid #284055;text-align:right}td:first-child,th:first-child{text-align:left}th{font-weight:500;color:#a7bacd}.scroll{overflow:auto}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}footer{font-size:13px;color:#a7bacd;padding:12px 0}
+@media(max-width:780px){main{padding:12px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}section{padding:13px}strong{font-size:20px}}
+</style>
+<main><header><div><small class="green">EQD &nbsp; / &nbsp; XYZ &nbsp; · &nbsp; 22 DÉC. 2026 &nbsp; · &nbsp; SIMULATION</small><h1>Desk de dérivés actions</h1></div>
+<div class="actions"><button onclick="go('')">Réinitialiser</button><button onclick="go(key.slice(0,-1))">Retour</button><button class="primary" onclick="go((key.slice(0,6).padEnd(6,'A'))+'C')">Terminer en auto</button></div></header>
+<div id="screen"></div><footer>¹ Marge à l’exécution moins le coût de la couverture totale proposée. Aucun gain garanti.<br>Scénario fictif en EUR · Horaires UTC · Exécutions simulées uniquement. Le mode auto accepte les demandes admissibles restantes. Chaque décision recalcule la couverture du book.</footer></main>
+<script>
+const data=__DATA__;let key='';
+const fmt=(x,n=2)=>Number(x).toLocaleString('fr-FR',{minimumFractionDigits:n,maximumFractionDigits:n}),money=x=>fmt(x)+' €',tone=x=>x<0?'red':'green';
+const line=(a,b)=>'<div class="line"><span class="dim">'+a+'</span><b>'+b+'</b></div>';
+function compare(q){
+ const names=['Delta €','Gamma 1 %','Vega','Pire stress'];
+ const body=names.map((name,i)=>'<tr><td>'+name+'</td><td>'+fmt(q.before[i])+'</td><td>'+fmt(q.traded[i])+'</td><td>'+(q.covered?fmt(q.covered[i]):'—')+'</td></tr>').join('');
+ return '<div class="scroll"><table><tr><th>EUR</th><th>Avant</th><th>RFQ</th><th>Couvert</th></tr>'+body+'</table></div>';
+}
+function exportFills(){
+ const out=['utc,id,contract,signed_quantity,price,currency,book,counterparty'];
+ for(let i=0;i<=key.length;i++){
+  const r=data[key.slice(0,i)];
+  for(const [id,c,n,p] of r.fills) out.push([r.time,id,c,n,p,'EUR','EQD',id.startsWith('H')?'Hedge':'Client'].join(','));
+ }
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out.join('\n')],{type:'text/csv'}));
+ a.download='EQD-executions.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function go(k){
+ key=k;const r=data[k],rows=Array.from({length:k.length+1},(_,i)=>data[k.slice(0,i)]),next=data[k+'A'],q=next?.rfq;
+ const vals=rows.map(x=>x.pnl),lo=Math.min(-10,...vals),hi=Math.max(10,...vals),y=v=>140-120*(v-lo)/(hi-lo);
+ const pts=vals.map((v,i)=>[12+i*82,y(v)]),chart='<svg viewBox="0 0 600 163"><path d="M12 '+y(0)+'H586" stroke="#688196" stroke-dasharray="4 5"/><polyline fill="none" stroke="#62dfc4" stroke-width="3" points="'+pts.join(' ')+'"/>'+pts.map(([x,v],i)=>'<circle cx="'+x+'" cy="'+v+'" r="4" fill="#62dfc4"><title>'+rows[i].time+' · '+money(vals[i])+'</title></circle>').join('')+'</svg>';
+ let ticket=q? `<small>PROCHAINE DEMANDE · ${next.time} UTC</small><h1>Le client ${q.side==='BUY'?'achète':'vend'} ${q.size} ${q.contract}</h1>
+ ${line('Spot à la demande',money(next.spot))}${line('Inventaire avant RFQ',q.inventory)}${line('Valeur théorique',fmt(q.fair,4))}${line('Bid / Ask',money(q.bid)+' / '+money(q.ask))}
+ ${line('Prime totale',money(q.premium))}
+ ${q.possible?line('Marge brute / coût estimé',money(q.edge)+' / '+money(q.cost))+line('Marge théorique nette¹',money(q.net)):''}
+ ${compare(q)}
+ <p class="${q.possible?'green':'red'}">${q.possible?'Couverture si exécutée : '+(q.hedge>0?'+':'')+q.hedge+' futures':'Limites bloquantes · '+q.blockers.join(', ')}</p>
+ <div class="actions"><button class="primary" onclick="go(key+'A')" ${q.possible?'':'disabled'}>Exécuter et couvrir</button><button onclick="go(key+'R')">${q.possible?'Décliner':'Passer'}</button></div>`:
+ k.length===6?'<h2>Fin des demandes</h2><p>Dernier marquage et règlement de la variation de marge.</p><button class="primary" onclick="go(key+\'C\')">Clôturer</button>':
+ '<h2 class="green">Séance clôturée</h2>'+line('Demandes exécutées',rows.filter(a=>a.status==='Exécutée').length+' / 6')+line('Marge réglée',money(r.vm))+line('Valeur des options',money(r.option_value))+line('Écart de réconciliation',money(Math.abs(r.gap)))+'<p>Les positions restent ouvertes après le règlement.</p>';
+ const labels=['Delta','Gamma','Vega','Theta','Rho','Résiduel','Futures hors frais','Marge de cotation','Coût de couverture'];
+ document.getElementById('screen').innerHTML=`<nav>${rows.map((a,i)=>'<button class="'+(i===k.length?'current':'')+'" onclick="go(key.slice(0,'+i+'))">'+a.time+'</button>').join('')}</nav>
+ <div class="stats">${[['NAV',money(r.nav)],['P&L du jour',money(r.pnl)],['Cash',money(r.cash)],['Spot · Vol.',fmt(r.spot)+' · '+fmt(100*r.vol,1)+' %']].map(([a,b],i)=>'<section><small>'+a+'</small><strong class="'+(i===1?tone(r.pnl):'')+'">'+b+'</strong></section>').join('')}</div>
+ <div class="grid"><section><div class="line"><h2>P&L cumulé · ${r.time}</h2><b>${r.status}</b></div>${chart}<div class="line"><span>Bas · ${money(Math.min(...vals))}</span><span>Haut · ${money(Math.max(...vals))}</span></div>
+ <p class="dim">Positions après couverture</p>${Object.entries(r.positions).map(([a,b])=>line(a,b)).join('')||'Aucune position'}</section><section>${ticket}</section></div>
+ <div class="grid"><section><h2>Risques et limites</h2>${line('Delta net · équivalent actions',fmt(r.delta))}${r.usage.map((u,i)=>'<div class="line"><span>'+['Delta','Gamma','Vega'][i]+' · utilisation</span><b class="'+(u>=.8?'red':'green')+'">'+fmt(100*u,1)+' %'+(u>=.8?' · vigilance':'')+'</b></div>').join('')}${line('Delta monétaire / 1 500 €',money(r.delta*r.spot))}${line('Gamma à 1 % / 40 €',money(r.gamma))}${line('Vega / 450 € par point',money(r.vega))}<br><h2>Stress · variation de valeur</h2>${r.stress.map((x,i)=>line(['Spot −5 %, vol +5 pts','Spot +5 %, vol +5 pts','Spot −3 %, vol −3 pts','Spot +3 %, vol −3 pts'][i],money(x))).join('')}</section>
+ <section><h2>Attribution du P&L</h2>${Math.abs(r.residual_move)>50?'<p class="red">Résidu du dernier intervalle : '+money(r.residual_move)+' · vérifier les variations conjointes du spot et de la volatilité.</p>':''}${Object.values(r.explain).map((x,i)=>line(labels[i],money(x))).join('')}</section></div>
+ <section class="scroll"><div class="line"><h2>Journal des exécutions du desk</h2><button onclick="exportFills()">Exporter CSV</button></div><table><tr><th>UTC</th><th>ID</th><th>Contrat</th><th>Quantité</th><th>Prix</th></tr>${rows.flatMap(a=>a.fills.map(([id,c,n,p])=>'<tr><td>'+a.time+'</td><td>'+id+'</td><td>'+c+'</td><td>'+n+'</td><td>'+fmt(p,4)+'</td></tr>')).join('')}</table></section>`;
+}
+go('');
+</script></html>

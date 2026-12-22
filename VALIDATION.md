@@ -1,4 +1,21 @@
-# Phase 1 acceptance checks
+# Workstation verification
+
+Run `python -m unittest discover`, `python -m examples.audit` and
+`python -m examples.desk` with Python 3.12. See [the scope review](AUDIT.md)
+for reference values. The local review passed 78 tests. Statement coverage
+was 989 of 1,037 executable statements in workstation (95.37%).
+This excludes JavaScript, examples and tests.
+
+The browser check covered automatic and individual decisions, the blocked
+request, a different first decision, reset, navigation and CSV export
+(11 executions plus header). The 390 px viewport had no page overflow.
+The generated
+HTML matched the committed demonstration byte for byte.
+
+For timing, compare medians and 95th percentiles over 500 calls after 20
+warmups. Timings are not acceptance limits.
+
+## Phase 1 acceptance checks
 
 Run `python3.12 -m unittest tests.test_phase_one -v` from the repository root.
 Run the full suite and all examples before releasing. Inspect the Actions
@@ -67,3 +84,13 @@ to −878 before fees. Subtract EUR 26.59 in costs and add the option mark
 change of EUR 1.06 to get EUR −903.53. A short-gamma hedge buys after
 rises and sells after falls. A return to the opening spot need not undo
 those losses. The three paths are illustrative, not a strategy ranking.
+
+## Integrated acceptance test
+
+Run `python -m unittest tests.test_session -v` and `python -m examples.desk`.
+Test every six-letter accept/refuse path, verifying prefix independence,
+cash delta, gamma, vega, stress bounds and attribution. On the automatic
+path R4 is absent and H4 adjusts existing inventory. Futures turnover
+is 125, net quantity is +13, and the final futures settlement is EUR
+−1,086.34. Cash of EUR 99,058.66 plus options of EUR 410.01 yields NAV
+of EUR 99,468.67. Declining all requests preserves EUR 100,000.

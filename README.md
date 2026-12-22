@@ -4,6 +4,37 @@ A Python 3.12 desk simulator for EUR options and futures. It books executions,
 tracks cash and positions, and checks whether trading P&L explains changes in
 net asset value. All prices and trades in the examples are fictional.
 
+## Replay a complete desk session
+
+Open [the standalone trading interface](output/desk.html) locally in a browser.
+Use **Terminer en auto** to run all remaining admissible trades, or accept
+and decline individual requests.
+See the [scope review](AUDIT.md) for implemented features and limitations.
+
+| Module | Entry points |
+|---|---|
+| 01 Trade management | instrument, trade, booking, blotter, position, cash |
+| 02 Market data | market_data, quality, data/session.csv, session.read_day |
+| 03 Pricing | pricing.European, making.Surface |
+| 04 P&L explain | hedging.explain, book, session.run |
+| 05 Risk and limits | risk, making.metrics |
+| 06 Constrained hedge | making.optimize |
+| 07 Inventory-adjusted RFQ | making.quote, session.proposal |
+| 08 Trading interface | examples.desk, examples/desk.html |
+
+The session uses flat rates and synthetic strike smiles with total variance
+interpolation across three expiries. Grid checks are discrete. Integer
+hedging searches up to 60 futures per order with an 80-contract position
+cap, EUR 1,500 cash delta, EUR 40 gamma at 1%, EUR 450 vega per point
+and EUR 2,000 maximum scenario loss including execution cost. A failed
+request is rejected. Existing inventory may still be rehedged.
+
+The self-contained UI stores a precomputed decision tree for six requests
+between the opening and closing snapshots. There is no network connection
+or order routing. To rebuild with another fictional session in the same
+format, run `python -m examples.desk --csv data/session.csv --out output/desk.html`.
+The fixed session date is 2026-12-22 UTC. Run from the repository root.
+
 ## Quick start
 
 From the repository root, use Python 3.12 with the standard library only.
@@ -17,7 +48,7 @@ python3.12 -m venv .venv
 Other runnable modules are `examples.blotter` (seven filters),
 `examples.positions` (weighted-average cost and reversal) and
 `examples.cash` (premiums and variation margin). GitHub Actions runs tests
-and all seven examples on pushes to develop and main and pull requests to main.
+and all eight examples plus the numerical audit on pushes to develop and main and pull requests to main.
 
 ## What changes at settlement?
 

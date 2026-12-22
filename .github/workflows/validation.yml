@@ -29,3 +29,5 @@ jobs:
           python -m examples.market_data
           python -m examples.pricing
           python -m examples.hedging
+          python -m examples.desk
+          python -m examples.audit
