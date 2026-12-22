@@ -17,7 +17,7 @@ python3.12 -m venv .venv
 Other runnable modules are `examples.blotter` (seven filters),
 `examples.positions` (weighted-average cost and reversal) and
 `examples.cash` (premiums and variation margin). GitHub Actions runs tests
-and all four examples on pushes to develop and main and pull requests to main.
+and all five examples on pushes to develop and main and pull requests to main.
 
 ## What changes at settlement?
 
@@ -86,3 +86,18 @@ Late fills restate history. Users provide consistent symbols, current marks
 and prior NAV. No feed, freshness check, exchange calendar, fees, interest,
 external capital flows, initial margin or automatic exercise/expiry processing.
 Open positions beyond expiry block valuation. This is a training simulator.
+
+## Phase 2, step 01 — Market data
+
+Run `python -m examples.market_data` for one fictional XYZ observation.
+MarketData is an immutable snapshot for one EUR equity. Its symbol matches
+Instrument.underlying. Supply a timezone-aware observation time (stored in
+UTC) and Decimal values. Spot is EUR per share. The flat risk-free rate
+and continuous dividend yield are annual rates. Volatility is a single
+annualized model input. Enter 20% as Decimal("0.20").
+
+At EUR 100 spot, r = 3%, q = 1% and volatility = 20%, the annual net carry
+rate is r − q = 2%. This is a rate, not a forward price or forecast.
+Create a new observation for a new timestamp. These inputs are independent
+of the option and futures marks used by TradingBook. No live feed, freshness
+check, volatility surface or pricing engine is involved in this step.

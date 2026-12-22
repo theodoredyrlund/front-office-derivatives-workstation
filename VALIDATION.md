@@ -1,7 +1,7 @@
 # Phase 1 acceptance checks
 
 Run `python3.12 -m unittest tests.test_phase_one -v` from the repository root.
-Run the full suite and four examples before releasing. Inspect the Actions
+Run the full suite and all examples before releasing. Inspect the Actions
 run for the commit being released.
 
 ## Three-day replay

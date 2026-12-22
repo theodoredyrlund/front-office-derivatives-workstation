@@ -1,4 +1,4 @@
-name: Phase 1 validation
+name: Workstation validation
 on:
   push:
     branches: [main, develop]
@@ -26,3 +26,4 @@ jobs:
           python -m examples.positions
           python -m examples.cash
           python -m examples.book
+          python -m examples.market_data
