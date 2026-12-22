@@ -1,111 +1,88 @@
 # Front Office Derivatives Workstation
 
-Phase 1 • Upfront option premiums from the desk's perspective.
+A Python 3.12 desk simulator for EUR options and futures. It books executions,
+tracks cash and positions, and checks whether trading P&L explains changes in
+net asset value. All prices and trades in the examples are fictional.
 
-Run `python3 -m unittest discover -v` from the repository root.
-Target Python 3.12. No external dependencies.
+## Quick start
 
-Quantity is a positive contract count. BUY adds contracts and pays cash.
-SELL removes contracts and receives cash. Premium is quoted in EUR per
-unit. The multiplier converts units to contracts' underlying exposure.
+From the repository root, use Python 3.12 with the standard library only.
 
-The example assumes immediate settlement, no fees and zero starting cash.
-The fourth trade buys eight calls at EUR 4 with a multiplier of 100.
-It closes six shorts and opens two longs. Cash falls by EUR 3,200.
-The tests reconcile the four trades manually. Futures require separate
-settlement logic and are outside this first step.
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m unittest discover -v
+.venv/bin/python -m examples.book
+```
 
-## Step 04: Contract identity
+Other runnable modules are `examples.blotter` (seven filters),
+`examples.positions` (weighted-average cost and reversal) and
+`examples.cash` (premiums and variation margin). GitHub Actions runs tests
+and all four examples on pushes to develop and main and pull requests to main.
 
-Within this EUR-only example, each symbol refers to one product family
-with fixed exercise and settlement conventions. Contract identity uses
-the instrument class, underlying, expiry and multiplier. Options also
-include strike and call/put type. Use consistent symbol spelling.
-The execution premium belongs to each option trade.
+## What changes at settlement?
 
-Buying 10 calls at EUR 5 and 15 identical calls at EUR 6 gives 25 long
-contracts and a cash flow of EUR -14,000 at 100 units per contract.
-Futures are contract definitions only. OptionTrade rejects them.
+The example starts with EUR 100,000, buys ten calls at 5, sells fifteen
+puts at 3 and buys four futures at 5,000. Option multipliers are 100 and
+the future pays EUR 10 per point. Day 1 closes at 6, 2 and 5,025.
+Day 2 marks are 7.50, 2.50 and 5,045 throughout the comparison.
 
-## Step 05: Option trade booking
+| EUR | Day 1 close | Day 2 11:30 UTC | Day 2 close |
+|---|---:|---:|---:|
+| Cash | 100,500 | 100,500 | 101,300 |
+| Net option value | 3,000 | 3,750 | 3,750 |
+| Unsettled futures P&L | 0 | 800 | 0 |
+| NAV | 103,500 | 105,050 | 105,050 |
+| Daily P&L | 3,500 | 1,550 | 1,550 |
+| Cumulative P&L | 3,500 | 5,050 | 5,050 |
 
-An immutable Execution wraps an OptionTrade with the source trade ID,
-execution time (zone required, stored in UTC), trader, book and counterparty.
-IDs are case-sensitive and must be unique across books for this single source.
-Reuse the original ID on retransmission.
+Settlement moves EUR 800 to cash. Adding that gain again would overstate NAV.
 
-TradeRegistry.book returns True for a new ID and False for an identical
-replay. Changed details under an existing ID raise TradeIdConflict and
-preserve the original. Retrieve an execution with registry.get(trade_id).
+## Data flow and conventions
 
-The registry is in memory for one sequential session. Restarting clears
-the records and duplicate protection. There is no persistent audit log,
-amendment workflow or concurrent ingestion yet.
+1. Define an Option or Future with a symbol, expiry and positive integer
+   multiplier. Options also have a call/put type and positive strike.
+   Use Decimal prices and positive integer quantities. BUY adds contracts,
+   SELL subtracts them. The desk pays a bought option's premium immediately.
+2. Submit an immutable Execution to TradeRegistry.book. One source supplies
+   globally unique, case-sensitive IDs. Identical retries return False.
+   Conflicting details raise TradeIdConflict without overwriting the first fill.
+3. TradeBlotter.query combines exact filters for UTC day, ID, book, trader,
+   contract, side and counterparty. Execution time then ID define replay order.
+   PositionBook groups options by book and contract. Increases use weighted
+   cost, reductions release proportional basis, and reversals open the remainder
+   at the fill price. Flat rows keep realized P&L and have no average price.
+4. Create TradingBook(registry, book, opening) with cash only. Supply daily
+   futures prices via book.ledger.settle(day, future, price). Initial notional
+   does not move cash. Variation margin covers carried quantity since the
+   previous settlement plus each new signed fill since its execution price.
+   Repeated marks are ignored and conflicts rejected. Missing settlements
+   defer cash movements until the next supplied close.
+5. Call book.snapshot(as_of, marks, previous_close_nav=...) with an aware
+   timestamp, a contract-to-Decimal mapping and the prior closing NAV.
+   Use starting cash on day one. Executions through the cutoff are included.
+   Date-only settlements take effect at the final microsecond of the UTC day.
 
-Run the three-trade replay example with
-`python3 -m unittest tests.test_booking -v`.
+## Financial controls
 
-## Step 06: Trade blotter
+NAV equals cash plus net option value plus unsettled futures P&L. Subtract
+opening cash for cumulative P&L or previous close NAV for daily P&L.
+The reconciliation error subtracts realized and unrealized option P&L and
+futures P&L rebuilt directly from signed executions from cumulative P&L.
+For each future, gross trading P&L equals the multiplier times
+(net quantity times current price minus the sum of signed fill costs).
 
-Run `python3 -m examples.blotter` to see the four sample trades and the
-filtered call purchases. Times and calendar days use UTC.
+A missing or invalid open-contract mark raises ValuationError with the book
+and contract. Stop publishing the snapshot, check the price source and
+retry. No external alert is sent. A zero option premium is valid.
+For a discrepancy, compare the same book and cutoff, then check fill IDs,
+sides, multipliers, marks, cash movements and settlement references.
+A balanced result cannot detect every shared input error. See
+[acceptance scenarios](VALIDATION.md).
 
-`TradeBlotter(registry).query(...)` returns a tuple of booked executions,
-ordered by time then ID. Each query reads the current registry. Use
-`render(...)` with the same filters for a text table. Combine exact matches
-on day (date), trade_id, book, trader, instrument (Option), side (Side)
-and counterparty. All supplied filters must match. A closed position
-still shows both executions. The view has no separate persistent storage.
+## Scope
 
-## Step 07: Weighted-average position management
-
-Run `python3 -m examples.positions` for the four-trade reversal example.
-`PositionBook(registry).snapshot()` rebuilds rows keyed by (book, option)
-in blotter order. Equal timestamps use trade ID order as a deterministic
-fallback. Supply a Decimal premium to unrealized_pnl or total_pnl.
-
-Additions use a quantity-weighted price. Reductions release proportional
-cost and realize P&L on the closed quantity only. A reversal opens its
-remainder at the execution price. Flat rows keep realized P&L and have
-no average price. All figures are cumulative since the registry started
-empty, in EUR before fees. No market feed or persistent storage is used.
-
-## Step 08: EUR cash ledger
-
-Run `python3 -m examples.cash` to reconcile the opening EUR 100,000
-with EUR 100,500 closing cash, EUR 3,000 net option value and EUR 103,500 NAV.
-
-Booking and the blotter now support FutureTrade alongside OptionTrade.
-PositionBook remains option-only. CashLedger(registry, book, opening)
-rebuilds a single book's cash history from inception. Supply a Decimal
-opening balance and call settle(day, future, price) for each UTC closing
-price. Identical marks are ignored and conflicting ones rejected.
-entries() returns dated movements and running balances. Late executions
-restate this in-memory history.
-
-Options pay premiums immediately. Futures exchange no upfront notional.
-At each supplied close, carried quantity earns the move from the previous
-settlement and new signed trades earn the move from execution. The next
-reference resets to that close. If a close is missing, its movement is
-deferred to the next supplied mark. After settlement, add only the marked
-option value to cash for this example. No fees, initial margin, interest,
-exchange calendars or automatic expiry processing are modeled.
-
-## Step 09: Trading book
-
-Run `python3 -m examples.book` to compare day 1 close, day 2 at 11:30 UTC
-and day 2 close. The EUR 800 settlement increases cash and reduces
-unsettled futures P&L equally. NAV remains EUR 105,050.
-
-TradingBook starts with cash only. Supply settlements via book.ledger.settle.
-For snapshot(as_of, marks, previous_close_nav=...), use a timezone-aware
-instant, Decimal prices keyed by open contract, and the previous closing
-NAV (opening cash on day one). No external cash flows are assumed.
-Executions are included through the cutoff. Date-only settlements take
-effect at the last microsecond of the UTC day. Market prices are supplied
-by the caller for that instant, with no automatic freshness checks.
-
-NAV = cash + net option value + unsettled futures P&L.
-Daily P&L uses the previous close. Cumulative P&L uses opening cash.
-Reconciliation compares cumulative P&L with realized and unrealized option
-P&L plus settled and unsettled futures P&L.
+Single-process, in-memory replay. Restarting clears trades and settlements.
+Late fills restate history. Users provide consistent symbols, current marks
+and prior NAV. No feed, freshness check, exchange calendar, fees, interest,
+external capital flows, initial margin or automatic exercise/expiry processing.
+Open positions beyond expiry block valuation. This is a training simulator.

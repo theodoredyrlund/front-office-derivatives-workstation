@@ -25,7 +25,10 @@ class Execution:
             raise TypeError("Expected OptionTrade or FutureTrade")
         if not isinstance(self.executed_at, datetime) or self.executed_at.utcoffset() is None:
             raise ValueError("Execution time must include a time zone")
-        object.__setattr__(self, "executed_at", self.executed_at.astimezone(timezone.utc))
+        utc_time = self.executed_at.astimezone(timezone.utc)
+        if utc_time.date() > self.trade.instrument.expiry:
+            raise ValueError("Execution after contract expiry")
+        object.__setattr__(self, "executed_at", utc_time)
 
 
 class TradeIdConflict(ValueError):

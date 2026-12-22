@@ -18,7 +18,8 @@ class Instrument:
     multiplier: int
 
     def __post_init__(self):
-        if not isinstance(self.underlying, str) or not self.underlying.strip():
+        if (not isinstance(self.underlying, str) or not self.underlying.strip()
+                or self.underlying != self.underlying.strip()):
             raise ValueError("Underlying must be a non-empty symbol")
         if type(self.expiry) is not date:
             raise TypeError("Expiry must be a calendar date")
