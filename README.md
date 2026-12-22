@@ -26,3 +26,21 @@ The execution premium belongs to each option trade.
 Buying 10 calls at EUR 5 and 15 identical calls at EUR 6 gives 25 long
 contracts and a cash flow of EUR -14,000 at 100 units per contract.
 Futures are contract definitions only. OptionTrade rejects them.
+
+## Step 05: Option trade booking
+
+An immutable Execution wraps an OptionTrade with the source trade ID,
+execution time (zone required, stored in UTC), trader, book and counterparty.
+IDs are case-sensitive and must be unique across books for this single source.
+Reuse the original ID on retransmission.
+
+TradeRegistry.book returns True for a new ID and False for an identical
+replay. Changed details under an existing ID raise TradeIdConflict and
+preserve the original. Retrieve an execution with registry.get(trade_id).
+
+The registry is in memory for one sequential session. Restarting clears
+the records and duplicate protection. There is no persistent audit log,
+amendment workflow or concurrent ingestion yet.
+
+Run the three-trade replay example with
+`python3 -m unittest tests.test_booking -v`.

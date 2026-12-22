@@ -1,0 +1,55 @@
+"""Single-process, in-memory booking for a single execution source."""
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Dict
+
+from .trade import OptionTrade
+
+
+@dataclass(frozen=True)
+class Execution:
+    trade_id: str
+    executed_at: datetime
+    trader: str
+    book: str
+    counterparty: str
+    trade: OptionTrade
+
+    def __post_init__(self):
+        for name in ("trade_id", "trader", "book", "counterparty"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip() or value != value.strip():
+                raise ValueError(f"{name} must be non-empty without surrounding spaces")
+        if not isinstance(self.trade, OptionTrade):
+            raise TypeError("Expected an OptionTrade")
+        if not isinstance(self.executed_at, datetime) or self.executed_at.utcoffset() is None:
+            raise ValueError("Execution time must include a time zone")
+        object.__setattr__(self, "executed_at", self.executed_at.astimezone(timezone.utc))
+
+
+class TradeIdConflict(ValueError):
+    """The same execution ID arrived with different details."""
+
+
+class TradeRegistry:
+    def __init__(self):
+        self._entries: Dict[str, Execution] = {}
+
+    def book(self, execution: Execution) -> bool:
+        """Return True on insertion, False on an identical replay."""
+        if not isinstance(execution, Execution):
+            raise TypeError("Expected an Execution")
+        previous = self._entries.get(execution.trade_id)
+        if previous is None:
+            self._entries[execution.trade_id] = execution
+            return True
+        if previous != execution:
+            raise TradeIdConflict(f"Conflicting execution for {execution.trade_id}")
+        return False
+
+    def get(self, trade_id: str) -> Execution:
+        return self._entries[trade_id]
+
+    def __len__(self) -> int:
+        return len(self._entries)
