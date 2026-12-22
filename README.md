@@ -56,3 +56,16 @@ ordered by time then ID. Each query reads the current registry. Use
 on day (date), trade_id, book, trader, instrument (Option), side (Side)
 and counterparty. All supplied filters must match. A closed position
 still shows both executions. The view has no separate persistent storage.
+
+## Step 07: Weighted-average position management
+
+Run `python3 -m examples.positions` for the four-trade reversal example.
+`PositionBook(registry).snapshot()` rebuilds rows keyed by (book, option)
+in blotter order. Equal timestamps use trade ID order as a deterministic
+fallback. Supply a Decimal premium to unrealized_pnl or total_pnl.
+
+Additions use a quantity-weighted price. Reductions release proportional
+cost and realize P&L on the closed quantity only. A reversal opens its
+remainder at the execution price. Flat rows keep realized P&L and have
+no average price. All figures are cumulative since the registry started
+empty, in EUR before fees. No market feed or persistent storage is used.
